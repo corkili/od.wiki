@@ -953,4 +953,426 @@ public class OdApplication {
 }
 ```
 
+## 3. 前端模块设计与实现
 
+  - (1) 前端基于Web前端技术实现，GUI界面代码不在此处进行展示。前端主要实现了与用户的交互功能，用户可通过图形界面，完成新增数据、修改数据、删除数据、查询数据、导出Excel、上传Excel、人民币转换等功能。前端实现主要包含两个关键方面，一是实现动态添加、删除查询条件，从而实现组合条件查询的功能；二是人民币转换功能。实现的JavaScript代码如下。
+  - (2) 查询功能：可以动态的增加或删除条件，从而实现组合条件查询功能。
+
+```javascript
+    var query = {};
+    var conditionId = 0;
+    var $queryForm = $("#queryForm");
+    var prefixLen = "condition_".length;
+
+    function refreshQuery() {
+        $queryForm.find(".single_str").each(function () {
+            var id = $(this).attr("id");
+            var key = $(this).find("select[name='key'] option:selected").val();
+            var op = $(this).find("select[name='op'] option:selected").val();
+            var value = $(this).find("input[name='value']").val();
+            query[id].key = key;
+            query[id].op = op;
+            query[id].value = value;
+        });
+
+        $queryForm.find(".single_num").each(function () {
+            var id = $(this).attr("id");
+            var key = $(this).find("select[name='key'] option:selected").val();
+            var op = $(this).find("select[name='op'] option:selected").val();
+            var value = $(this).find("input[name='value']").val();
+            query[id].key = key;
+            query[id].op = op;
+            query[id].value = value;
+        });
+
+        $queryForm.find(".not_query").each(function () {
+            var id = $(this).attr("id");
+            var key = $(this).find("select[name='key'] option:selected").val();
+            var op = $(this).find("input[name='op']").val();
+            query[id].key = key;
+            query[id].op = op;
+        });
+
+        $queryForm.find(".complex_query").each(function () {
+            var id = $(this).attr("id");
+            var key = $(this).find("select[name='key'] option:selected").val();
+            var op = $(this).find("select[name='op'] option:selected").val();
+            var value = $(this).find("select[name='value'] option:selected").val();
+            query[id].key = key;
+            query[id].op = op;
+            query[id].value = value;
+        });
+    }
+
+    function hasRef(id) {
+        refreshQuery();
+        for (var k in query) {
+            if (query[k].key == id || query[k].value == id) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function deleteCondition(btn) {
+        var $queryDiv = $(btn).parent().parent();
+        var id = $queryDiv.attr("id");
+        if (hasRef(id)) {
+            console.log("cannot delete query item: " + id);
+            alert("条件" + id.substr(prefixLen) + "当前被其他条件引用，无法删除");
+        } else {
+            console.log("delete query item: " + id);
+            $queryDiv.remove();
+            delete query[id];
+            refresh();
+        }
+        console.log(query);
+        return false;
+    }
+
+    function refreshNotQueryOption() {
+        var $notQuerySelectKey = $queryForm.find(".not_query select[name='key']");
+        var selectedOptionMap = {};
+        $notQuerySelectKey.each(function () {
+            selectedOptionMap[$(this).parent().parent().attr("id")] = $(this).find("option:selected").val();
+        });
+        // console.log(selectedOptionMap);
+        $notQuerySelectKey.find("option").remove();
+        var existList = [];
+        $notQuerySelectKey.append(
+            '<option value="">请选择条件</option>'
+        );
+        for (var k in query) {
+            $notQuerySelectKey.each(function () {
+                if ($(this).parent().parent().attr("id") != k) {
+                    $(this).append(
+                        '<option value="' + k + '">条件' + k.substr(prefixLen) + '</option>'
+                    );
+                }
+            });
+            existList.push(k);
+        }
+        $notQuerySelectKey.each(function () {
+            var id = $(this).parent().parent().attr("id");
+            var selected = selectedOptionMap[id];
+            if ($.inArray(selected, existList) >= 0) {
+                $(this).find("option[value='" + selected + "']").attr("selected", "selected");
+            } else {
+                $(this).find("option:eq(0)").attr("selected", "selected");
+            }
+        })
+    }
+
+    function refreshComplexQueryOption(sname) {
+        var $notQuerySelectKey = $queryForm.find(".complex_query select[name='" + sname + "']");
+        var selectedOptionMap = {};
+        $notQuerySelectKey.each(function () {
+            selectedOptionMap[$(this).parent().parent().attr("id")] = $(this).find("option:selected").val();
+        });
+        // console.log(selectedOptionMap);
+        $notQuerySelectKey.find("option").remove();
+        var existList = [];
+        $notQuerySelectKey.append(
+            '<option value="">请选择条件</option>'
+        );
+        for (var k in query) {
+            $notQuerySelectKey.each(function () {
+                if ($(this).parent().parent().attr("id") != k) {
+                    $(this).append(
+                        '<option value="' + k + '">条件' + k.substr(prefixLen) + '</option>'
+                    );
+                }
+            });
+            existList.push(k);
+        }
+        $notQuerySelectKey.each(function () {
+            var id = $(this).parent().parent().attr("id");
+            var selected = selectedOptionMap[id];
+            if ($.inArray(selected, existList) >= 0) {
+                $(this).find("option[value='" + selected + "']").attr("selected", "selected");
+            } else {
+                $(this).find("option:eq(0)").attr("selected", "selected");
+            }
+        })
+    }
+    
+    function appendSingleStrQuery() {
+        conditionId += 1;
+        $queryForm.append(
+            '<div id="condition_' + conditionId + '" class="form-group single_str query_div">' +
+            '    <label class="col-md-2 control-label">条件' + conditionId + '</label>' +
+            '    <div class="col-md-3">' +
+            '        <select name="key" title="字段" class="form-control">' +
+            '            <option value="name" selected="selected">名称</option>' +
+            '            <option value="type">规格</option>' +
+            '            <option value="firstCategory">一级类别</option>' +
+            '            <option value="secondCategory">二级类别</option>' +
+            '            <option value="factory">厂家</option>' +
+            '        </select>' +
+            '    </div>' +
+            '    <div class="col-md-3">' +
+            '        <select name="op" title="操作" class="form-control">' +
+            '            <option value="like" selected="selected">包含</option>' +
+            '            <option value="=">等于</option>' +
+            '        </select>' +
+            '    </div>' +
+            '    <div class="col-md-3">' +
+            '        <input type="text" class="form-control" name="value" placeholder="请输入字符串"/>' +
+            '    </div>' +
+            '    <div class="col-md-1" style="text-align: left">' +
+            '        <button class="close delete_query_item" onclick="return deleteCondition(this);">&times;</button>' +
+            '    </div>' +
+            '</div>'
+        );
+        var k = 'condition_' + conditionId;
+        query[k] = {
+            'key': $queryForm.find("div[id='" + k + "'] select[name='key'] option:selected").val(),
+            'op': $queryForm.find("div[id='" + k + "'] select[name='op'] option:selected").val(),
+            'value': $queryForm.find("div[id='" + k + "'] input[name='value']").val(),
+            'type': 1
+        };
+        console.log(query);
+    }
+
+    function appendSingleNumQuery() {
+        conditionId += 1;
+        $queryForm.append(
+            '<div id="condition_' + conditionId + '" class="form-group single_num query_div">' +
+            '    <label class="col-md-2 control-label">条件' + conditionId + '</label>' +
+            '        <div class="col-md-3">' +
+            '            <select name="key" title="字段" class="form-control">' +
+            '                <option value="price" selected="selected">价格</option>' +
+            '            </select>' +
+            '        </div>' +
+            '        <div class="col-md-3">' +
+            '            <select name="op" title="操作" class="form-control">' +
+            '                <option value="=">=</option>' +
+            '                <option value="<>">!=</option>' +
+            '                <option value=">">&gt;</option>' +
+            '                <option value=">=">&gt;=</option>' +
+            '                <option value="<">&lt;</option>' +
+            '                <option value="<=">&lt;=</option>' +
+            '            </select>' +
+            '        </div>' +
+            '        <div class="col-md-3">' +
+            '            <input type="number" class="form-control" name="value" placeholder="请输入数值"/>' +
+            '        </div>' +
+            '        <div class="col-md-1" style="text-align: left">' +
+            '            <button class="close delete_query_item" onclick="return deleteCondition(this);">&times;</button>' +
+            '        </div>' +
+            '</div>'
+        );
+        var k = 'condition_' + conditionId;
+        query[k] = {
+            'key': $queryForm.find("div[id='" + k + "'] select[name='key'] option:selected").val(),
+            'op': $queryForm.find("div[id='" + k + "'] select[name='op'] option:selected").val(),
+            'value': $queryForm.find("div[id='" + k + "'] input[name='value']").val(),
+            'type': 2
+        };
+        console.log(query);
+    }
+
+    function appendNotQuery() {
+        conditionId += 1;
+        $queryForm.append(
+            '<div id="condition_' + conditionId + '" class="form-group not_query query_div">' +
+            '    <label class="col-md-2 control-label">条件' + conditionId + '</label>' +
+            '    <div class="col-md-3" style="text-align: right">' +
+            '        <button class="btn btn-warning" disabled="disabled" style="color: #000000;"><b>NOT</b></button>' +
+            '    </div>' +
+            '    <input type="hidden" name="op" value="not"/>' +
+            '    <div class="col-md-6">' +
+            '        <select name="key" title="条件" class="form-control">' +
+            '            <option value="">请选择条件</option>' +
+            '        </select>' +
+            '    </div>' +
+            '    <div class="col-md-1" style="text-align: left">' +
+            '        <button class="close delete_query_item" onclick="return deleteCondition(this);">&times;</button>' +
+            '    </div>' +
+            '</div>'
+        );
+        var k = 'condition_' + conditionId;
+        query[k] = {
+            'key': $queryForm.find("div[id='" + k + "'] select[name='key'] option:selected").val(),
+            'op': $queryForm.find("div[id='" + k + "'] input[name='op']").val(),
+            'type': 3
+        };
+        console.log(query);
+    }
+
+    function appendComplexQuery() {
+        conditionId += 1;
+        $queryForm.append(
+            '<div id="condition_' + conditionId + '" class="form-group complex_query query_div">' +
+            '    <label class="col-md-2 control-label">条件' + conditionId + '</label>' +
+            '    <div class="col-md-3">' +
+            '        <select name="key" title="条件" class="form-control">' +
+            '            <option value="">请选择条件</option>' +
+            '        </select>' +
+            '    </div>' +
+            '    <div class="col-md-3">' +
+            '        <select name="op" title="操作" class="form-control">' +
+            '            <option value="and">and</option>' +
+            '            <option value="or">or</option>' +
+            '        </select>' +
+            '    </div>' +
+            '    <div class="col-md-3">' +
+            '        <select name="value" title="条件" class="form-control">' +
+            '            <option value="">请选择条件</option>' +
+            '            </select>' +
+            '    </div>' +
+            '    <div class="col-md-1" style="text-align: left">' +
+            '        <button class="close delete_query_item" onclick="return deleteCondition(this);">&times;</button>' +
+            '    </div>' +
+            '</div>'
+        );
+        var k = 'condition_' + conditionId;
+        query[k] = {
+            'key': $queryForm.find("div[id='" + k + "'] select[name='key'] option:selected").val(),
+            'op': $queryForm.find("div[id='" + k + "'] select[name='op'] option:selected").val(),
+            'value': $queryForm.find("div[id='" + k + "'] select[name='value'] option:selected").val(),
+            'type': 4
+        };
+        console.log(query);
+    }
+
+    function refresh() {
+        refreshQuery();
+        refreshNotQueryOption();
+        refreshComplexQueryOption('key');
+        refreshComplexQueryOption('value');
+    }
+
+    $(function () {
+        $("#queryBtn").on("click", function () {
+            query = {};
+            conditionId = 0;
+            $("#queryForm div").remove();
+            $("#queryModal").modal({
+                backdrop: false,
+                keyboard: false
+            });
+        });
+
+        $("#singleStrQuery").on("click", function () {
+            appendSingleStrQuery();
+            refresh();
+        });
+
+        $("#singleNumQuery").on("click", function () {
+            appendSingleNumQuery();
+            refresh();
+        });
+
+        $("#notQuery").on("click", function () {
+            appendNotQuery();
+            refresh();
+        });
+
+        $("#complexQuery").on("click", function () {
+            appendComplexQuery();
+            refresh();
+        });
+
+        $("#submitQuery").on("click", function () {
+            refresh();
+            console.log("submit: ");
+            console.log(query);
+            if (!checkQuery()) {
+                alert("条件的值不能为空，请检查后重新提交");
+                return false;
+            }
+            var action = $queryForm.attr("action");
+            // 创建一个 form
+            var form = document.createElement("form");
+            // 添加到 body 中
+            document.body.appendChild(form);
+            // 创建一个输入
+            var input = document.createElement("input");
+            // 设置相应参数
+            input.type = "text";
+            input.name = "query";
+            input.value = JSON.stringify(query);
+            console.log(input.value);
+            // 将该输入框插入到 form 中
+            form.appendChild(input);
+
+            // form 的提交方式
+            form.method = "POST";
+            // form 提交路径
+            form.action = action;
+
+            // 对该 form 执行提交
+            form.submit();
+            // 删除该 form
+            document.body.removeChild(form);
+        })
+    });
+
+    function checkQuery() {
+        for (var k in query) {
+            if (query[k].type == 3) {
+                if (query[k].key == null || query[k].key == ""
+                    || query[k].op == null || query[k].op == "") {
+                    return false;
+                }
+            } else {
+                if (query[k].key == null || query[k].key == ""
+                    || query[k].value == null || query[k].value == ""
+                    || query[k].op == null || query[k].op == "") {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+```
+
+  - (3) 人民币转换：实现动态地将输入的人民币转换为中文大写的功能（用户不需要点击转换按钮，输入后即可实时看到转换为的数据）
+
+```javascript
+    /** 数字金额大写转换(可以处理整数,小数,负数) */
+    function toChineseCurrency(n) {
+        var fraction = ['角', '分'];
+        var digit = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
+        var unit = [ ['元', '万', '亿'], ['', '拾', '佰', '仟']  ];
+        var head = n < 0? '欠': '';
+        n = Math.abs(n);
+
+        var s = '';
+
+        for (var i = 0; i < fraction.length; i++)
+        {
+            s += (digit[Math.floor(n * 10 * Math.pow(10, i)) % 10] + fraction[i]).replace(/零./, '');
+        }
+        s = s || '整';
+        n = Math.floor(n);
+
+        for (var i = 0; i < unit[0].length && n > 0; i++)
+        {
+            var p = '';
+            for (var j = 0; j < unit[1].length && n > 0; j++)
+            {
+                p = digit[n % 10] + unit[1][j] + p;
+                n = Math.floor(n / 10);
+            }
+            s = p.replace(/(零.)*零$/, '').replace(/^$/, '零')  + unit[0][i] + s;
+        }
+        return head + s.replace(/(零.)*零元/, '元').replace(/(零.)+/g, '零').replace(/^整$/, '零元整');
+    }
+
+    $(function () {
+        $("#currencyBtn").on("click", function () {
+            $("#currencyForm")[0].reset();
+            $("#currencyModal").modal({
+                backdrop: true,
+                keyboard: true
+            });
+            $("#chinese_currency").text(toChineseCurrency($(this).val()));
+        });
+
+        $("#currency").bind("input propertychange", function () {
+            $("#chinese_currency").text(toChineseCurrency($(this).val()));
+        })
+    })
+```
