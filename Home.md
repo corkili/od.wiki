@@ -583,7 +583,14 @@ public class OpticalDevice {
 }
 ```
 
-  - (5) ODController类：基于Spring框架中的Spring MVC，实现与前端的交互
+  - (5) ODController类：基于Spring框架中的Spring MVC，实现与前端的交互，该类为系统业务逻辑的核心实现类，其中，以下方法实现了具体功能的业务逻辑：
+    + ```public String saveOrUpdate(@ModelAttribute("od") OpticalDevice od)```：实现保存或更新前端上传的光器件数据信息，根据是否存在ID，区分新增数据或更新数据。
+    + ```public String delete(@RequestParam("id") Long id)```：根据ID，删除相应的光器件数据
+    + ```public String uploadExcel(HttpServletRequest request)```：实现接收前端上传的Excel文件
+    + ```private List<OpticalDevice> getOdsByExcel(InputStream in, MultipartFile file)```：实现将Excel文件中的光器件数据批量导入系统的功能
+    + ```public void downloadExcel(HttpServletResponse response)```：实现将生成的Excel文件发送至前端的功能
+    + ```private XSSFWorkbook exportExcel()```：实现导出Excel文件的功能
+    + ```private void innerQuery(String query)```：实现查询功能，通过对前端传入的query字符串进行解析，根据解析得到的查询条件，从系统中查询出符合条件的数据
 
 ```java
 package org.ljk.od;
@@ -672,7 +679,7 @@ public class ODController {
     }
 
     @RequestMapping(value = "/delete", method = RequestMethod.POST)
-    public String saveOrUpdate(@RequestParam("id") Long id) {
+    public String delete(@RequestParam("id") Long id) {
         LOG.info("delete id: {}", id);
         repository.deleteById(id);
         if (isQuery) {
